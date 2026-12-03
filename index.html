@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MedSlot - Personal Health Appointment Scheduler</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Arial, Helvetica, sans-serif; background: #eef2f6; color: #1d2b3a; }
+  header { background: #003366; color: #fff; padding: 14px 24px; }
+  header h1 { margin: 0; font-size: 20px; }
+  header small { opacity: .85; }
+  main { display: flex; flex-wrap: wrap; gap: 20px; padding: 20px; max-width: 1000px; margin: auto; }
+  .card { background: #fff; border-radius: 8px; padding: 18px; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+  .form { flex: 1 1 280px; } .list { flex: 2 1 420px; }
+  h2 { margin: 0 0 12px; font-size: 16px; color: #0066b3; }
+  label { display: block; font-size: 12px; font-weight: bold; margin: 10px 0 3px; }
+  input { width: 100%; padding: 8px; border: 1px solid #b8c4d0; border-radius: 4px; font-size: 14px; }
+  button { cursor: pointer; border: 0; border-radius: 4px; padding: 9px 18px; font-size: 14px; color: #fff; background: #0066b3; margin-top: 14px; }
+  button:hover { background: #004f8c; }
+  button.cancel { background: #b3261e; padding: 4px 10px; margin: 0; font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+  th { background: #003366; color: #fff; text-align: left; padding: 7px; font-size: 12px; }
+  td { padding: 7px; border-bottom: 1px solid #e1e7ed; }
+  #msg { margin-top: 14px; padding: 10px; border-radius: 4px; font-size: 13px; display: none; }
+  .ok { background: #e3f4e6; color: #1b5e20; display: block !important; }
+  .bad { background: #fde7e5; color: #8c1d18; display: block !important; }
+  .empty { color: #6b7a89; padding: 10px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Personal Health Appointment Scheduler</h1>
+  <small>Doctor: Dr. Sharma (sample doctor) &middot; Health and Wellness &middot; Clinic hours 09:00 - 17:00</small>
+</header>
+
+<main>
+  <section class="card form">
+    <h2>Book appointment</h2>
+    <label for="pid">Patient ID</label>
+    <input id="pid" placeholder="e.g. P101">
+    <label for="pname">Patient name (new patients only)</label>
+    <input id="pname" placeholder="e.g. Asha Rao">
+    <label for="date">Date</label>
+    <input id="date" type="date">
+    <label for="time">Time</label>
+    <input id="time" type="time">
+    <label for="reason">Reason</label>
+    <input id="reason" placeholder="e.g. Fever">
+    <button onclick="book()">Book</button>
+    <div id="msg"></div>
+  </section>
+
+  <section class="card list">
+    <h2>Daily appointment list</h2>
+    <label for="showDate">Show date</label>
+    <input id="showDate" type="date" onchange="loadList()">
+    <div id="table"></div>
+  </section>
+</main>
+
+<script>
+  const today = new Date().toISOString().slice(0, 10);
+  document.getElementById('date').value = today;
+  document.getElementById('showDate').value = today;
+
+  function show(ok, text) {
+    const m = document.getElementById('msg');
+    m.className = ok ? 'ok' : 'bad';
+    m.textContent = text;
+  }
+
+  async function post(url, data) {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(data).toString()
+    });
+    return res.json();
+  }
+
+  async function book() {
+    const data = {
+      patientId: document.getElementById('pid').value,
+      name: document.getElementById('pname').value,
+      date: document.getElementById('date').value,
+      time: document.getElementById('time').value,
+      reason: document.getElementById('reason').value
+    };
+    const r = await post('/api/book', data);
+    show(r.ok, r.message);
+    if (r.ok) { document.getElementById('showDate').value = data.date; }
+    loadList();
+  }
+
+  async function cancelAppt(id) {
+    const r = await post('/api/cancel', { id: id });
+    show(r.ok, r.message);
+    loadList();
+  }
+
+  async function loadList() {
+    const date = document.getElementById('showDate').value;
+    const res = await fetch('/api/list?date=' + encodeURIComponent(date));
+    const rows = await res.json();
+    const box = document.getElementById('table');
+    if (rows.length === 0) { box.innerHTML = '<div class="empty">No appointments for this date.</div>'; return; }
+    let html = '<table><tr><th>#</th><th>Time</th><th>Patient</th><th>Reason</th><th>Status</th><th></th></tr>';
+    for (const a of rows) {
+      html += '<tr><td>' + a.id + '</td><td>' + a.time + '</td><td>' + esc(a.patient) + '</td><td>' +
+              esc(a.reason) + '</td><td>' + a.status + '</td><td><button class="cancel" onclick="cancelAppt(' +
+              a.id + ')">Cancel</button></td></tr>';
+    }
+    box.innerHTML = html + '</table>';
+  }
+
+  function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+  loadList();
+</script>
+</body>
+</html>
